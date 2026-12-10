@@ -51,6 +51,12 @@
         margin-top: 1rem;
         font-size: 1rem;
       }
+      #exchange-rate-status {
+        min-height: 1.5em;
+        margin: 0.375rem 0 0;
+        color: #495057;
+        font-size: 0.875rem;
+      }
       @media (min-width: 576px) {
         body {
             font-size: 1.2rem;
@@ -65,7 +71,6 @@
         }
       }
     </style>
-    <script src="https://cdn.bootcdn.net/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
   </head>
   <body>
     <div class="container">
@@ -73,7 +78,8 @@
       <form id="calculator-form">
         <div class="mb-3">
           <label for="exchange-rate" class="form-label">当前汇率：</label>
-          <input type="number" class="form-control" id="exchange-rate" step="0.01" required>
+          <input type="number" class="form-control" id="exchange-rate" step="any" aria-describedby="exchange-rate-status" required>
+          <p id="exchange-rate-status" role="status"></p>
         </div>
         <div class="mb-3">
           <label for="discount" class="form-label">折扣：</label>
@@ -88,23 +94,57 @@
       <div id="result"></div>
     </div>
     <script>
-      $(function() {
-        $('#calculator-form').submit(function(event) {
-          event.preventDefault();
-          var exchange_rate = parseFloat($('#exchange-rate').val());
-          var discount = parseFloat($('#discount').val());
-          var remainder = parseInt($('#remainder').val());
-          var result = '';
-          for (var x = 2000; x >= 1; x--) {
-            var y = Math.round(x * exchange_rate / discount);
-            var z = y % 100;
-            if (z == remainder) {
-              result += x + ' ' + y + '<br>';
-            }
+      const exchangeRate = document.querySelector('#exchange-rate');
+      const rateStatus = document.querySelector('#exchange-rate-status');
+
+      document.querySelector('#calculator-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const discount = parseFloat(document.querySelector('#discount').value);
+        const remainder = parseInt(document.querySelector('#remainder').value, 10);
+        let result = '';
+        for (let x = 2000; x >= 1; x--) {
+          const y = Math.round(x * exchangeRate.valueAsNumber / discount);
+          if (y % 100 === remainder) {
+            result += x + ' ' + y + '<br>';
           }
-          $('#result').html(result);
-        });
+        }
+        document.querySelector('#result').innerHTML = result;
       });
+
+      async function fillExchangeRate() {
+        let edited = false;
+        const markEdited = () => {
+          edited = true;
+          rateStatus.textContent = '';
+        };
+        exchangeRate.addEventListener('input', markEdited);
+        rateStatus.textContent = '正在读取 OKX 汇率…';
+
+        try {
+          const response = await fetch('/api/okx-rate', { signal: AbortSignal.timeout(8000) });
+          if (!response.ok) throw new Error('Quote unavailable');
+
+          const { price } = await response.json();
+          if (typeof price !== 'string' || !Number.isFinite(Number(price)) || Number(price) <= 0) {
+            throw new Error('Invalid quote');
+          }
+
+          if (!edited && exchangeRate.value === '') {
+            exchangeRate.value = price;
+            rateStatus.textContent = 'OKX · 支付宝第 3 档';
+          } else {
+            rateStatus.textContent = '';
+          }
+        } catch {
+          if (!edited && exchangeRate.value === '') {
+            rateStatus.textContent = '暂未取得 OKX 汇率，请手动输入。';
+          } else {
+            rateStatus.textContent = '';
+          }
+        }
+      }
+
+      fillExchangeRate();
     </script>
   </body>
 </html>
