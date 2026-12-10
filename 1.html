@@ -51,11 +51,38 @@
         margin-top: 1rem;
         font-size: 1rem;
       }
-      #exchange-rate-status {
-        min-height: 1.5em;
-        margin: 0.375rem 0 0;
+      .exchange-rate-meta {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
         color: #495057;
         font-size: 0.875rem;
+      }
+      #exchange-rate-status {
+        margin: 0;
+      }
+      #refresh-exchange-rate {
+        display: inline-grid;
+        place-items: center;
+        flex: 0 0 2.5rem;
+        height: 2.5rem;
+        padding: 0;
+        border: 0;
+        border-radius: 0.375rem;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+      }
+      #refresh-exchange-rate:hover:not(:disabled) {
+        background: #e9ecef;
+      }
+      #refresh-exchange-rate:focus-visible {
+        outline: 2px solid #0d6efd;
+        outline-offset: -2px;
+      }
+      #refresh-exchange-rate:disabled {
+        opacity: 0.55;
+        cursor: wait;
       }
       @media (min-width: 576px) {
         body {
@@ -79,7 +106,17 @@
         <div class="mb-3">
           <label for="exchange-rate" class="form-label">当前汇率：</label>
           <input type="number" class="form-control" id="exchange-rate" step="any" aria-describedby="exchange-rate-status" required>
-          <p id="exchange-rate-status" role="status"></p>
+          <div class="exchange-rate-meta">
+            <p id="exchange-rate-status" role="status"></p>
+            <button id="refresh-exchange-rate" type="button" aria-label="刷新汇率" title="刷新汇率">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
+                <path d="M21 3v5h-5"/>
+                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
+                <path d="M8 16H3v5"/>
+              </svg>
+            </button>
+          </div>
         </div>
         <div class="mb-3">
           <label for="discount" class="form-label">折扣：</label>
@@ -96,6 +133,14 @@
     <script>
       const exchangeRate = document.querySelector('#exchange-rate');
       const rateStatus = document.querySelector('#exchange-rate-status');
+      const refreshRate = document.querySelector('#refresh-exchange-rate');
+      let rateEditCount = 0;
+
+      exchangeRate.addEventListener('input', () => {
+        rateEditCount++;
+        rateStatus.textContent = '';
+      });
+      refreshRate.addEventListener('click', () => fillExchangeRate({ refresh: true }));
 
       document.querySelector('#calculator-form').addEventListener('submit', (event) => {
         event.preventDefault();
@@ -111,13 +156,10 @@
         document.querySelector('#result').innerHTML = result;
       });
 
-      async function fillExchangeRate() {
-        let edited = false;
-        const markEdited = () => {
-          edited = true;
-          rateStatus.textContent = '';
-        };
-        exchangeRate.addEventListener('input', markEdited);
+      async function fillExchangeRate({ refresh = false } = {}) {
+        if (refreshRate.disabled) return;
+        const editCountAtStart = rateEditCount;
+        refreshRate.disabled = true;
         rateStatus.textContent = '正在读取 OKX 汇率…';
 
         try {
@@ -129,18 +171,20 @@
             throw new Error('Invalid quote');
           }
 
-          if (!edited && exchangeRate.value === '') {
+          if (rateEditCount === editCountAtStart && (refresh || exchangeRate.value === '')) {
             exchangeRate.value = price;
             rateStatus.textContent = 'OKX · 支付宝第 3 档';
           } else {
             rateStatus.textContent = '';
           }
         } catch {
-          if (!edited && exchangeRate.value === '') {
-            rateStatus.textContent = '暂未取得 OKX 汇率，请手动输入。';
-          } else {
-            rateStatus.textContent = '';
+          if (rateEditCount === editCountAtStart) {
+            rateStatus.textContent = exchangeRate.value === ''
+              ? '暂未取得 OKX 汇率，请手动输入。'
+              : '刷新失败，已保留当前汇率。';
           }
+        } finally {
+          refreshRate.disabled = false;
         }
       }
 
