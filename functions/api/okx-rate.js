@@ -20,13 +20,17 @@ export async function onRequestGet() {
   try {
     const response = await fetch(url, {
       headers: { Accept: 'application/json' },
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(6000),
     });
-    if (!response.ok) return reply({ error: 'upstream_error' }, 502);
+    if (!response.ok) {
+      console.warn('OKX C2C upstream status:', response.status);
+      return reply({ error: 'upstream_error' }, 502);
+    }
 
     const body = await response.json();
     if (body?.code !== 0 || !Array.isArray(body.data?.sell)) {
+      console.warn('OKX C2C returned an invalid order book');
       return reply({ error: 'upstream_error' }, 502);
     }
     if (body.data.sell.length < 3) return reply({ error: 'insufficient_offers' }, 503);
@@ -38,6 +42,7 @@ export async function onRequestGet() {
     }
     return reply({ price });
   } catch (error) {
+    console.warn('OKX C2C request failed:', error.name, error.message);
     return error.name === 'TimeoutError'
       ? reply({ error: 'upstream_timeout' }, 504)
       : reply({ error: 'upstream_error' }, 502);
